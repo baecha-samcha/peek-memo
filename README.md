@@ -1,0 +1,135 @@
+# PeekMemo
+
+PeekMemo는 화면 가장자리에 접어 두고 빠르게 꺼내 쓰는 완전 오프라인 메모 앱입니다. Python 3.10 이상, PySide6, SQLite로 구성되어 있으며 로그인·동기화·네트워크 통신을 사용하지 않습니다.
+
+## 주요 기능
+
+- 기본 300×420px 패널, 좌우 도킹, 호버/클릭/`Ctrl+Alt+M`으로 펼치기
+- 700ms 자동 숨김, 핀 고정, `Esc`/`Ctrl+W` 즉시 접기
+- 일반 메모와 체크리스트를 각각 보존하는 형식 전환
+- 제목·본문 즉시 검색, 세 가지 정렬, 고정 메모 우선 표시
+- 체크 항목 추가·수정·완료·삭제·드래그 정렬
+- 라이트·다크·시스템 테마, 여섯 메모 색상, 투명도와 크기 설정
+- UUID 기반 JSON 내보내기, 덮어쓰기 복원, 병합 복원
+- SQLite WAL, 순차 마이그레이션, 손상 DB 보존 복구, 회전 로그
+- 트레이가 없는 환경에서도 설정 화면의 **앱 종료**로 명시적 종료
+
+## Windows에서 개발 및 실행
+
+PowerShell에서 다음 명령을 실행합니다.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python app.py
+```
+
+개발 의존성과 테스트는 다음과 같습니다.
+
+```powershell
+python -m pip install -r requirements-dev.txt
+$env:QT_QPA_PLATFORM="offscreen"
+python -m pytest -q
+```
+
+## Debian / ChromeOS Linux 설치
+
+ChromeOS에서는 설정의 **개발자 → Linux 개발 환경**을 먼저 활성화합니다. 이 기능은 기기 모델이나 학교·조직 관리자 정책에 따라 제공되지 않을 수 있습니다. Linux 터미널에서 다음을 실행합니다.
+
+```bash
+sudo apt update
+sudo apt install -y python3 python3-venv python3-pip libegl1 libgl1 libxkbcommon0 \
+  libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+  libxcb-render-util0
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python app.py
+```
+
+Wayland 세션에서 Qt가 시작되지 않으면 XWayland 경로를 시도할 수 있습니다.
+
+```bash
+QT_QPA_PLATFORM=xcb python app.py
+```
+
+## Linux 실행 파일 빌드
+
+PyInstaller는 대상 운영체제 안에서 빌드해야 합니다. Windows에서 Linux 실행 파일을 교차 빌드할 수 없으므로 Debian/ChromeOS Linux 터미널에서 빌드합니다.
+
+```bash
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+python -m PyInstaller --clean --noconfirm peekmemo.spec
+./dist/peekmemo
+```
+
+배포 대상과 동일하거나 더 오래된 Debian 환경에서 빌드하는 편이 라이브러리 호환성에 유리합니다.
+
+## 사용법
+
+앱은 처음 실행하면 주 모니터의 오른쪽에 접힌 상태로 시작합니다. 얇은 탭 위에 포인터를 올리거나 전역 단축키 `Ctrl+Alt+M`을 누르면 열립니다. 헤더의 빈 영역을 세로로 드래그한 뒤 놓으면 포인터에 가까운 모니터의 왼쪽 또는 오른쪽에 다시 도킹됩니다.
+
+메모 형식을 전환할 때 다음 중 하나를 선택합니다.
+
+- **내용 유지**: 일반 본문과 체크리스트를 각각 그대로 둔 채 표시 형식만 변경합니다.
+- **현재 내용을 변환**: 일반 본문의 비어 있지 않은 각 줄을 체크 항목으로 만들거나, 체크 항목을 순서대로 본문 줄로 만듭니다. 대상 형식의 기존 내용은 교체됩니다.
+- **취소**: 전환하지 않습니다.
+
+입력은 300ms 뒤 자동 저장됩니다. 메모 이동, 형식 전환, `Ctrl+S`, 앱 종료 시에는 대기 중인 입력을 즉시 저장합니다. 목록 자체에 키보드 포커스가 있을 때만 `Delete`가 메모 삭제로 동작하며 텍스트 입력 중에는 일반 편집 키로 유지됩니다.
+
+## 백업과 복원
+
+설정에서 JSON 백업을 내보낼 수 있습니다. 백업에는 형식 버전, 생성 시각, 설정, UUID를 포함한 메모와 체크 항목이 들어갑니다.
+
+- **백업 복원**: 현재 메모와 설정을 백업 상태로 교체합니다.
+- **백업 병합**: UUID가 같은 메모는 백업 내용으로 교체하고 새 UUID는 추가합니다. 현재에만 있는 메모와 현재 설정은 유지합니다.
+
+복원 직전에 현재 DB의 타임스탬프 사본을 자동 생성하며, 복원 작업 전체는 하나의 트랜잭션으로 처리됩니다.
+
+## 데이터 위치
+
+Linux에서는 XDG 환경 변수를 우선합니다.
+
+- DB: `$XDG_DATA_HOME/peekmemo/peekmemo.db` (기본 `~/.local/share/peekmemo/peekmemo.db`)
+- 로그: `$XDG_STATE_HOME/peekmemo/peekmemo.log` (기본 `~/.local/state/peekmemo/peekmemo.log`)
+- 자동 실행: `$XDG_CONFIG_HOME/autostart/peekmemo.desktop` (기본 `~/.config/autostart/peekmemo.desktop`)
+
+Windows에서는 `platformdirs`가 정한 로컬 사용자 데이터·상태 폴더를 사용합니다.
+
+## 자동 실행
+
+Linux 설정 화면에서 자동 실행을 켜면 현재 실행 명령을 반영한 `peekmemo.desktop`을 원자적으로 생성합니다. 패키지 위치를 옮겼다면 옵션을 껐다가 다시 켜십시오. 자동 실행 파일 생성 실패는 앱 실행을 막지 않습니다. Windows에서는 보안을 위해 자동 등록을 수정하지 않으며, 필요하면 Windows의 시작프로그램 폴더에 직접 바로가기를 추가합니다.
+
+## 알려진 환경 제한과 문제 해결
+
+- 전역 단축키는 `pynput`을 사용합니다. Wayland, XWayland, 데스크톱 권한 정책에 따라 등록이 차단될 수 있으며 이때 설정 화면에 이유가 표시됩니다. 패널과 트레이 메뉴는 계속 사용할 수 있습니다.
+- 시스템 트레이가 없는 Linux 데스크톱에서는 트레이 아이콘을 만들지 않습니다. 설정의 **앱 종료**를 사용하십시오.
+- 일부 Wayland 창 관리자는 화면 밖 창 위치를 보정합니다. 기본 **자동** 도킹은 이를 감지하면 위치 이동 대신 창 크기 변경 방식으로 전환합니다. 설정에서 방식을 강제로 선택할 수도 있습니다.
+- 모니터가 제거되거나 해상도가 바뀌면 저장된 y 위치를 사용 가능한 화면 안으로 보정합니다. 저장된 모니터가 없으면 현재/주 모니터로 이동합니다.
+- DB 무결성 검사에 실패하면 원본을 덮어쓰지 않고 손상 사본을 만든 후 새 DB를 만들거나 종료할 수 있습니다.
+- 로그는 `peekmemo.log`와 최대 3개의 회전 파일에 기록됩니다.
+
+실제 Chromebook에서 마지막으로 확인할 항목은 패널 도킹/호버, 트레이 지원 여부, `Ctrl+Alt+M`, 로그인 자동 실행, 절전 복귀 후 모니터 위치입니다. 이 동작들은 ChromeOS 버전과 관리자 정책의 영향을 받습니다.
+
+## 프로젝트 구조
+
+```text
+app.py                     앱 생성, 로깅, 서비스 연결
+peekmemo/
+  backup.py                JSON 검증·백업·트랜잭션 복원
+  database.py              SQLite 연결·마이그레이션·무결성
+  docking.py               좌표 순수 함수·도킹 상태 머신
+  hotkey.py                선택적 전역 단축키
+  models.py                공개 타입·설정 검증
+  paths.py                 XDG/platformdirs 경로
+  platform.py              Linux 자동 실행
+  repositories.py          메모·설정 저장소, 검색·정렬
+  theme.py                 테마와 색상 토큰
+  widgets.py               목록·편집·설정 UI
+tests/                     단위·UI·저장·복원 테스트
+peekmemo.spec              Linux/Windows PyInstaller 설정
+```
+

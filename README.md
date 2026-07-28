@@ -39,7 +39,7 @@ ChromeOS에서는 설정의 **개발자 → Linux 개발 환경**을 먼저 활�
 
 ```bash
 sudo apt update
-sudo apt install -y python3 python3-venv python3-pip libegl1 libgl1 libxkbcommon0 \
+sudo apt install -y python3 python3-venv python3-pip fonts-noto-cjk libegl1 libgl1 libxkbcommon0 \
   libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
   libxcb-render-util0
 python3 -m venv .venv
@@ -68,6 +68,14 @@ python -m PyInstaller --clean --noconfirm peekmemo.spec
 
 배포 대상과 동일하거나 더 오래된 Debian 환경에서 빌드하는 편이 라이브러리 호환성에 유리합니다.
 
+Windows 실행 파일은 Windows PowerShell에서 같은 spec으로 빌드합니다.
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m PyInstaller --clean --noconfirm peekmemo.spec
+Start-Process .\dist\peekmemo.exe
+```
+
 ## 사용법
 
 앱은 처음 실행하면 주 모니터의 오른쪽에 접힌 상태로 시작합니다. 얇은 탭 위에 포인터를 올리거나 전역 단축키 `Ctrl+Alt+M`을 누르면 열립니다. 헤더의 빈 영역을 세로로 드래그한 뒤 놓으면 포인터에 가까운 모니터의 왼쪽 또는 오른쪽에 다시 도킹됩니다.
@@ -88,6 +96,7 @@ python -m PyInstaller --clean --noconfirm peekmemo.spec
 - **백업 병합**: UUID가 같은 메모는 백업 내용으로 교체하고 새 UUID는 추가합니다. 현재에만 있는 메모와 현재 설정은 유지합니다.
 
 복원 직전에 현재 DB의 타임스탬프 사본을 자동 생성하며, 복원 작업 전체는 하나의 트랜잭션으로 처리됩니다.
+입력 JSON은 UUID, 시간대가 포함된 ISO 시각, boolean 타입, 허용된 모드·색상, 0부터 연속된 체크 항목 순서를 엄격하게 검사합니다. 일부만 올바른 파일도 DB에는 전혀 적용되지 않습니다.
 
 ## 데이터 위치
 
@@ -112,7 +121,16 @@ Linux 설정 화면에서 자동 실행을 켜면 현재 실행 명령을 반영
 - DB 무결성 검사에 실패하면 원본을 덮어쓰지 않고 손상 사본을 만든 후 새 DB를 만들거나 종료할 수 있습니다.
 - 로그는 `peekmemo.log`와 최대 3개의 회전 파일에 기록됩니다.
 
-실제 Chromebook에서 마지막으로 확인할 항목은 패널 도킹/호버, 트레이 지원 여부, `Ctrl+Alt+M`, 로그인 자동 실행, 절전 복귀 후 모니터 위치입니다. 이 동작들은 ChromeOS 버전과 관리자 정책의 영향을 받습니다.
+데이터 복구가 필요할 때는 먼저 앱을 완전히 종료하고 데이터 폴더의 `peekmemo.db`, `peekmemo.db-wal`, `peekmemo.db-shm`을 함께 별도 폴더에 복사하십시오. 복원 직전 자동 사본은 같은 폴더의 `peekmemo.pre-restore-날짜.db` 형식으로 남습니다. 자동 복구가 만든 `peekmemo.corrupt-날짜.db`는 원본 보존본이므로 삭제하지 말고, 정상 JSON 백업이 있다면 새 DB를 만든 뒤 설정의 **백업 복원**을 사용하십시오.
+
+실제 Chromebook에서는 다음을 마지막으로 확인합니다. 이 동작들은 ChromeOS 버전과 관리자 정책의 영향을 받습니다.
+
+- Linux 컨테이너를 시작한 직후와 절전 복귀 후 패널 도킹·호버가 동작하는지
+- 내부 화면과 외부 모니터 사이 이동, 외부 모니터 분리, 해상도 변경 후 패널이 화면 안에 남는지
+- 트레이 아이콘 제공 여부와 트레이가 없을 때 창 닫기/설정의 **앱 종료**가 정상 종료하는지
+- `Ctrl+Alt+M` 상태가 설정에 정확히 표시되는지
+- 로그인 자동 실행과 실행 파일을 옮긴 뒤 자동 실행 재등록이 동작하는지
+- Wayland 기본 실행 및 `QT_QPA_PLATFORM=xcb` fallback이 각각 동작하는지
 
 ## 프로젝트 구조
 
@@ -128,8 +146,11 @@ peekmemo/
   platform.py              Linux 자동 실행
   repositories.py          메모·설정 저장소, 검색·정렬
   theme.py                 테마와 색상 토큰
-  widgets.py               목록·편집·설정 UI
+  ui_common.py             헤더·공용 버튼
+  ui_list.py               목록·선택·카드 UI
+  ui_editor.py             편집·색상·체크리스트 UI
+  ui_settings.py           설정·백업 UI
+  widgets.py               메인 창과 기존 공개 UI 진입점
 tests/                     단위·UI·저장·복원 테스트
 peekmemo.spec              Linux/Windows PyInstaller 설정
 ```
-

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import shlex
 import sys
 import tempfile
 from pathlib import Path
@@ -19,6 +18,12 @@ def executable_command() -> list[str]:
     return [sys.executable, str(Path(sys.argv[0]).resolve())]
 
 
+def _desktop_exec_quote(argument: str) -> str:
+    """Quote one Desktop Entry Exec argument (this is not shell syntax)."""
+    escaped = argument.replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$")
+    return f'"{escaped}"'
+
+
 def set_autostart(enabled: bool) -> None:
     if sys.platform == "win32":
         raise OSError("Windows 자동 실행은 지원하지 않습니다. 시작프로그램 폴더를 사용하세요.")
@@ -27,7 +32,7 @@ def set_autostart(enabled: bool) -> None:
         path.unlink(missing_ok=True)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    quoted = " ".join(shlex.quote(part) for part in executable_command())
+    quoted = " ".join(_desktop_exec_quote(part) for part in executable_command())
     content = f"[Desktop Entry]\nType=Application\nName=PeekMemo\nExec={quoted}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
     fd, temporary = tempfile.mkstemp(prefix="peekmemo-", dir=path.parent, text=True)
     try:
@@ -39,4 +44,3 @@ def set_autostart(enabled: bool) -> None:
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
-

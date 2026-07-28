@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import logging
 from logging.handlers import RotatingFileHandler
+import sqlite3
 import sys
 
 from PySide6.QtCore import QTimer
@@ -10,9 +11,9 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from peekmemo.backup import BackupService
-from peekmemo.database import Database, DatabaseIntegrityError
+from peekmemo.database import Database, DatabaseIntegrityError, DatabaseMigrationError
 from peekmemo.hotkey import GlobalHotkey
-from peekmemo.paths import database_path, log_path
+from peekmemo.paths import database_path, log_path, resource_path
 from peekmemo.repositories import NoteRepository, SettingsRepository
 from peekmemo.theme import stylesheet
 from peekmemo.widgets import MainWindow
@@ -40,16 +41,32 @@ def open_database(app: QApplication) -> Database | None:
         box.addButton("종료", QMessageBox.ButtonRole.RejectRole)
         box.exec()
         if box.clickedButton() is replace:
-            db, backup = Database.replace_corrupt(path)
-            QMessageBox.information(None, "복구 완료", f"새 데이터베이스를 만들었습니다.\n백업: {backup}")
+            try:
+                db, backup = Database.replace_corrupt(path)
+            except Exception as recovery_exc:
+                logging.exception("Database recovery failed")
+                QMessageBox.critical(None, "복구 실패", str(recovery_exc))
+                return None
+            QMessageBox.information(
+                None, "복구 완료", f"새 데이터베이스를 만들었습니다.\n백업: {backup}"
+            )
             return db
+        return None
+    except (DatabaseMigrationError, sqlite3.DatabaseError, OSError) as exc:
+        logging.exception("Database open failed")
+        QMessageBox.critical(
+            None,
+            "데이터베이스 열기 실패",
+            "데이터베이스를 열거나 업그레이드하지 못했습니다. 원본 데이터는 변경하지 않았습니다.\n\n"
+            + str(exc),
+        )
         return None
 
 
 def create_tray(window: MainWindow) -> QSystemTrayIcon | None:
     if not QSystemTrayIcon.isSystemTrayAvailable():
         return None
-    icon = QIcon(str((__import__("pathlib").Path(__file__).parent / "peekmemo" / "assets" / "peekmemo.svg")))
+    icon = QIcon(str(resource_path("assets/peekmemo.svg")))
     tray = QSystemTrayIcon(icon, window)
     tray.setToolTip("PeekMemo")
     menu = QMenu()
@@ -87,21 +104,22 @@ def main(argv: list[str] | None = None) -> int:
     window.show()
     window.initialize_position()
     tray = create_tray(window)
+    window.set_tray_available(tray is not None)
     app.setQuitOnLastWindowClosed(tray is None)
     hotkey = GlobalHotkey(window)
     hotkey.activated.connect(window.toggle_panel)
     hotkey.status_changed.connect(window.set_hotkey_status)
     hotkey.start()
-    app.paletteChanged.connect(lambda *_: app.setStyleSheet(stylesheet(settings.theme, app)))
+    def refresh_theme(*_):
+        app.setStyleSheet(stylesheet(settings.theme, app))
 
-    def screens_changed(*_):
-        collapsed = window.edge.state.value.startswith("collaps")
-        window.edge.place(collapsed)
-
-    app.screenAdded.connect(screens_changed)
-    app.screenRemoved.connect(screens_changed)
-    for screen in app.screens():
-        screen.availableGeometryChanged.connect(screens_changed)
+    try:
+        app.styleHints().colorSchemeChanged.connect(refresh_theme)
+    except AttributeError:
+        # Older Qt builds do not expose a color-scheme signal. Palette changes
+        # remain a safe notification source; unknown schemes resolve to light.
+        app.paletteChanged.connect(refresh_theme)
+    app.aboutToQuit.connect(window.flush_save)
     if args.smoke_exit_ms:
         QTimer.singleShot(args.smoke_exit_ms, window.quit_application)
     try:
@@ -116,4 +134,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

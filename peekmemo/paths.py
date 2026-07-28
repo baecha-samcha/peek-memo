@@ -39,3 +39,11 @@ def database_path() -> Path:
 def log_path() -> Path:
     return state_dir() / "peekmemo.log"
 
+
+def resource_path(relative: str | Path) -> Path:
+    """Resolve a packaged resource in source and PyInstaller executions."""
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent)) / "peekmemo"
+    else:
+        base = Path(__file__).resolve().parent
+    return base / Path(relative)

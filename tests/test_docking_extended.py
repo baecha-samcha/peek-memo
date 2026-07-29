@@ -61,7 +61,22 @@ def test_manual_collapse_wins_until_pointer_leaves(store, qtbot):
     assert window.edge.state == PanelState.COLLAPSED
     QApplication.sendEvent(window, QEvent(QEvent.Type.Leave))
     QApplication.sendEvent(window, QEvent(QEvent.Type.Enter))
+    assert window.edge.state == PanelState.COLLAPSED
+    qtbot.waitUntil(lambda: not window.edge.hover_guard_timer.isActive(), timeout=1000)
+    QApplication.sendEvent(window, QEvent(QEvent.Type.Leave))
+    QApplication.sendEvent(window, QEvent(QEvent.Type.Enter))
     assert window.edge.state == PanelState.EXPANDED
+
+
+def test_collapse_button_does_not_bounce_open_from_synthetic_hover(store, qtbot):
+    window = make_window(store, qtbot)
+    window.settings.animation_ms = 40
+    window.edge.place(False)
+    window.header.collapse_button.click()
+    QApplication.sendEvent(window, QEvent(QEvent.Type.Leave))
+    QApplication.sendEvent(window, QEvent(QEvent.Type.Enter))
+    qtbot.wait(100)
+    assert window.edge.state == PanelState.COLLAPSED
 
 
 def test_screen_registry_tracks_new_and_removed_screen_signals(qtbot):

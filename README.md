@@ -35,19 +35,25 @@ python -m pytest -q
 
 ## Debian / ChromeOS Linux 설치
 
-ChromeOS에서는 설정의 **개발자 → Linux 개발 환경**을 먼저 활성화합니다. 이 기능은 기기 모델이나 학교·조직 관리자 정책에 따라 제공되지 않을 수 있습니다. Linux 터미널에서 다음을 실행합니다.
+ChromeOS에서는 설정의 **개발자 → Linux 개발 환경**을 먼저 활성화합니다. 이 기능은 기기 모델이나 학교·조직 관리자 정책에 따라 제공되지 않을 수 있습니다. Linux 터미널에서 다음을 실행합니다. `requirements.txt`와 `app.py`는 PeekMemo 프로젝트 폴더에 있으므로, 저장소를 받은 뒤 반드시 해당 폴더로 이동해야 합니다.
 
 ```bash
 sudo apt update
-sudo apt install -y python3 python3-venv python3-pip fonts-noto-cjk libegl1 libgl1 libxkbcommon0 \
+sudo apt install -y git python3 python3-venv python3-pip fonts-noto-cjk libegl1 libgl1 libxkbcommon0 \
   libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
   libxcb-render-util0
+git clone https://github.com/baecha-samcha/peek-memo.git
+cd peek-memo
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python app.py
 ```
+
+이미 소스 코드를 내려받았다면 `git clone`은 다시 실행하지 말고, `cd`로 `requirements.txt`와 `app.py`가 있는 기존 프로젝트 폴더에 들어간 뒤 `python3 -m venv .venv`부터 실행합니다. 현재 위치는 `pwd`, 파일 존재 여부는 `ls`로 확인할 수 있습니다.
+
+`sudo apt update` 중 서드파티 저장소(예: Brave)의 공개키 오류나 ChromeOS 저장소의 일시적인 TLS 경고가 표시되더라도, 위 필수 패키지가 정상 설치되었다면 PeekMemo의 Python 파일을 찾지 못하는 오류와는 별개입니다. 해당 경고가 계속되면 문제가 난 저장소의 키 또는 네트워크 설정을 별도로 복구해야 합니다.
 
 Wayland 세션에서 Qt가 시작되지 않으면 XWayland 경로를 시도할 수 있습니다.
 

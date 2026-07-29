@@ -219,6 +219,8 @@ class EdgeController(QObject):
         self.hide_timer = QTimer(self, singleShot=True)
         self.hide_timer.timeout.connect(lambda: self.collapse(suppress_expand=False))
         self.hover_blocked_until_leave = False
+        self.hover_guard_timer = QTimer(self, singleShot=True)
+        self.hover_guard_timer.timeout.connect(self._release_manual_hover_guard)
         self.drag_offset: QPoint | None = None
         self.registry = ScreenRegistry(parent=self)
         self.registry.changed.connect(self.handle_screens_changed)
@@ -308,12 +310,17 @@ class EdgeController(QObject):
     def collapse(self, suppress_expand: bool = True) -> None:
         self.hide_timer.stop()
         if suppress_expand:
-            # A manual collapse stays authoritative until the pointer actually
-            # leaves; a timer cannot reopen a panel under a stationary pointer.
+            # Geometry changes during collapse generate synthetic Leave/Enter
+            # events on some window managers. Keep manual collapse authoritative
+            # through that transition; clearing the guard never expands by itself.
             self.hover_blocked_until_leave = True
+            self.hover_guard_timer.start(max(300, self.settings.animation_ms + 250))
         if self.state == PanelState.COLLAPSED:
             return
         self._animate(True)
+
+    def _release_manual_hover_guard(self) -> None:
+        self.hover_blocked_until_leave = False
 
     def schedule_collapse(self) -> None:
         if (
@@ -439,6 +446,5 @@ class EdgeController(QObject):
                 if not self.hover_blocked_until_leave:
                     self.expand()
             elif event.type() == QEvent.Type.Leave:
-                self.hover_blocked_until_leave = False
                 self.schedule_collapse()
         return super().eventFilter(watched, event)

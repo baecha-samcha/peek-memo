@@ -356,6 +356,7 @@ class MainWindow(QMainWindow):
         if self.edge.state in {PanelState.COLLAPSED, PanelState.COLLAPSING}:
             self.show()
             self.edge.hover_blocked_until_leave = False
+            self.edge.hover_guard_timer.stop()
             self.edge.expand()
             self.raise_()
             self.activateWindow()
